@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Business Card → vCard QR</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+  <style>
+    body { font-family: sans-serif; background:#f0f0f0; padding:20px; }
+    .wrap { max-width:1100px; margin:auto; display:grid; gap:18px; grid-template-columns: 1fr 520px; }
+    form.card, .preview.card {
+      background:#fff; padding:22px; border-radius:10px; box-shadow:0 4px 10px rgba(0,0,0,.08);
+    }
+    h1 { font-size:24px; margin:0 0 6px; }
+    h2 { font-size:16px; margin:0; color:#666; }
+    .info { text-align:left; margin-top:16px; }
+    .info p { margin:6px 0; }
+    label { font-size:12px; color:#555; display:block; margin-top:10px; }
+    input, textarea { width:100%; padding:10px; border:1px solid #ddd; border-radius:8px; font:inherit; background:#fff; }
+    .row { display:flex; gap:10px; }
+    .qr-code { text-align:center; }
+    .qr-code canvas { width:220px; margin-top:14px; background:#fff; padding:8px; border-radius:8px; border:1px solid #eee; }
+    .actions { margin-top:12px; display:flex; gap:10px; flex-wrap:wrap; }
+    button, a.button { border:0; background:#0ea5e9; color:#fff; padding:10px 14px; border-radius:8px; cursor:pointer; text-decoration:none; }
+    a.secondary { background:#6b7280; }
+    @media (max-width: 1020px){ .wrap { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Form -->
+    <form class="card" onsubmit="event.preventDefault(); generate();">
+      <h1>Make your Business Card + vCard QR</h1>
+      <div class="row">
+        <div style="flex:1">
+          <label>Full Name</label>
+          <input id="name" placeholder="John Doe" value="John Doe">
+        </div>
+        <div style="flex:1">
+          <label>Job Title</label>
+          <input id="title" placeholder="Software Engineer" value="Software Engineer">
+        </div>
+      </div>
+      <div class="row">
+        <div style="flex:1">
+          <label>Email</label>
+          <input id="email" type="email" placeholder="john.doe@example.com" value="john.doe@example.com">
+        </div>
+        <div style="flex:1">
+          <label>Website</label>
+          <input id="website" type="url" placeholder="http://www.example.com" value="http://www.example.com">
+        </div>
+      </div>
+      <label>Address</label>
+      <textarea id="address" placeholder="Address line, City, Country"></textarea>
+      <div class="row">
+        <div style="flex:1">
+          <label>Telephone (work)</label>
+          <input id="tel" placeholder="123-456-7890">
+        </div>
+        <div style="flex:1">
+          <label>Ext (optional)</label>
+          <input id="ext" placeholder="123">
+        </div>
+      </div>
+      <label>Mobile</label>
+      <input id="mobile" placeholder="987-654-3210">
+      <div class="actions">
+        <button type="submit">Generate</button>
+        <a id="dlPng" class="button secondary" download="my_vcard_qr.png" style="display:none">Download QR</a>
+        <a id="dlVcf" class="button secondary" download="contact.vcf" style="display:none">Download .vcf</a>
+      </div>
+    </form>
+
+    <!-- Preview + QR -->
+    <div class="preview card">
+      <h1 id="p_name">John Doe</h1>
+      <h2 id="p_title">Software Engineer</h2>
+      <div class="info">
+        <p><strong>Email:</strong> <a id="p_email" href="mailto:john.doe@example.com">john.doe@example.com</a></p>
+        <p><strong>Website:</strong> <a id="p_website" href="http://www.example.com">http://www.example.com</a></p>
+        <p><strong>Address:</strong> <span id="p_address"></span></p>
+        <p><strong>Telephone:</strong> <span id="p_tel">123-456-7890</span> <span id="p_ext"></span></p>
+        <p><strong>Mobile:</strong> <span id="p_mobile">987-654-3210</span></p>
+      </div>
+      <div class="qr-code">
+        <p><strong>Scan my vCard:</strong></p>
+        <canvas id="qrCanvas" width="512" height="512"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+
+    // Escape for vCard text
+    function esc(s=''){
+      return s.replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');
+    }
+
+    function buildVCard(){
+      const name = $('name').value.trim();
+      const title = $('title').value.trim();
+      const email = $('email').value.trim();
+      const website = $('website').value.trim();
+      const address = $('address').value.trim();
+      const tel = $('tel').value.trim();
+      const ext = $('ext').value.trim();
+      const mobile = $('mobile').value.trim();
+
+      // Try to split name for N: (Last;First;;;)
+      let first='', last='';
+      if (name) {
+        const parts = name.split(/\s+/);
+        first = parts[0] || '';
+        last  = parts.slice(1).join(' ');
+      }
+
+      const lines = [
+        'BEGIN:VCARD',
+        'VERSION:3.0',
+        `N:${esc(last)};${esc(first)};;;`,
+        `FN:${esc(name)}`
+      ];
+      if (title)  lines.push(`TITLE:${esc(title)}`);
+      if (email)  lines.push(`EMAIL;TYPE=INTERNET:${esc(email)}`);
+      if (website)lines.push(`URL:${esc(website)}`);
+      if (tel)    lines.push(`TEL;TYPE=WORK:${esc(tel)}`);
+      if (mobile) lines.push(`TEL;TYPE=CELL:${esc(mobile)}`);
+      if (address)lines.push(`NOTE:${esc(address)}`);
+      if (ext)    lines.push(`NOTE:Ext ${esc(ext)}`);
+      lines.push('END:VCARD');
+
+      return lines.join('\r\n');
+    }
+
+    function updatePreview(){
+      const name = $('name').value.trim() || '—';
+      const title = $('title').value.trim();
+      const email = $('email').value.trim();
+      const website = $('website').value.trim();
+      const address = $('address').value.trim();
+      const tel = $('tel').value.trim();
+      const ext = $('ext').value.trim();
+      const mobile = $('mobile').value.trim();
+
+      $('p_name').textContent = name;
+      $('p_title').textContent = title || '';
+      $('p_email').textContent = email || '';
+      $('p_email').href = email ? `mailto:${email}` : '#';
+      $('p_website').textContent = website || '';
+      $('p_website').href = website || '#';
+      $('p_address').textContent = address || '';
+      $('p_tel').textContent = tel || '';
+      $('p_ext').textContent = ext ? `(ext: ${ext})` : '';
+      $('p_mobile').textContent = mobile || '';
+    }
+
+    async function generate(){
+      updatePreview();
+      const vcf = buildVCard();
+
+      // Draw QR
+      const off = document.createElement('canvas');
+      off.width = off.height = 512;
+      await QRCode.toCanvas(off, vcf, {
+        errorCorrectionLevel: 'H',
+        width: 512,
+        margin: 2
+      });
+      const c = $('qrCanvas');
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0,0,c.width,c.height);
+      ctx.drawImage(off,0,0);
+
+      // Download links
+      $('dlPng').href = c.toDataURL('image/png');
+      $('dlPng').style.display = 'inline-block';
+
+      const blob = new Blob([vcf], { type: 'text/vcard;charset=utf-8' });
+      $('dlVcf').href = URL.createObjectURL(blob);
+      $('dlVcf').style.display = 'inline-block';
+    }
+
+    // Generate once on load with defaults
+    window.addEventListener('DOMContentLoaded', generate);
+    // Live preview while typing (optional)
+    ['name','title','email','website','address','tel','ext','mobile'].forEach(id=>{
+      $(id).addEventListener('input', updatePreview);
+    });
+  </script>
+</body>
+</html>
